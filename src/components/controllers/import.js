@@ -4,6 +4,7 @@ const { logError } = require('./error-log');
 const { showWorking, hideWorking } = require('../views/working_display');
 const { importDocx } = require('./docx-import');
 const { importEpub } = require('./epub-import');
+const { importScrivener } = require('./scrivener-import');
 const { convertHtmlToDelta } = require('./html-import');
 const { generateChapTitleFromFirstLine } = require('./quill-utils');
 const { convertFirstLineToTitle } = require('./convert-first-lines')
@@ -37,7 +38,7 @@ function initiateImport(sysDirectories, options, addImportedChapter, cback){
     title: 'Import files...',
     defaultPath: sysDirectories.docs,
     filters: [
-      { name: options.fileType.name, extensions: options.fileType.extensions }
+      { name: options.fileType.name, extensions: options.fileType.extensions, packages: options.fileType.packages }
     ],
     bookmarkedPaths: [sysDirectories.docs, sysDirectories.home],
     dialogType: 'open'
@@ -59,7 +60,11 @@ function initiateImport(sysDirectories, options, addImportedChapter, cback){
 //because "the import has finished" is exactly the moment a project would want to take its defaults
 //from it, and that callback already marks it. Everything that ignores the argument (every caller
 //before this) behaves as it always did.
-function importFilesAsync(filepaths, options, addImportedChapter, cback, sysDirectories, importedDeltas = [], bookMetadata = null){
+//
+//`reports` collects what each file's import left out or changed - only a Scrivener project reports
+//anything today - and goes out as cback's second argument, for render.js to show once the chapters
+//are in.
+function importFilesAsync(filepaths, options, addImportedChapter, cback, sysDirectories, importedDeltas = [], bookMetadata = null, reports = []){
   showWorking('Importing file...');
   if(importedDeltas.length > 0)
     showWorking('Chapters Generated So Far: ' + importedDeltas.length);
@@ -81,6 +86,15 @@ function importFilesAsync(filepaths, options, addImportedChapter, cback, sysDire
       //replace the first one's.
       if(!bookMetadata && metadata && (metadata.title || metadata.author))
         bookMetadata = metadata;
+      recurse(delts);
+    });
+  }
+  else if(options.fileType.id == 'scrivSelect'){
+    importScrivenerFile(filepath, options.scrivOptions, function(delts, metadata, report){
+      if(!bookMetadata && metadata && (metadata.title || metadata.author))
+        bookMetadata = metadata;
+      if(report)
+        reports.push(report);
       recurse(delts);
     });
   }
@@ -114,14 +128,16 @@ function importFilesAsync(filepaths, options, addImportedChapter, cback, sysDire
     });
 
     if(filepaths.length > 0){
-      importFilesAsync(filepaths, options, addImportedChapter, cback, sysDirectories, importedDeltas, bookMetadata);
+      importFilesAsync(filepaths, options, addImportedChapter, cback, sysDirectories, importedDeltas, bookMetadata, reports);
     }
     else {
+      //The whole packaged chapter goes along as the last argument: a Scrivener chapter carries its
+      //summary, its notes and which list it belongs in, and nothing else does.
       importedDeltas.forEach((delt, i) => {
-        addImportedChapter(delt.delta, delt.title, delt.format);
+        addImportedChapter(delt.delta, delt.title, delt.format, delt);
       });
       hideWorking();
-      cback(bookMetadata);
+      cback(bookMetadata, reports);
     }
   }
 }
@@ -216,6 +232,32 @@ function importEpubFile(filepath, options, callback){
         delta: chapter.delta
       };
     }), metadata);
+  });
+}
+
+//A Scrivener project names its own chapters in the binder, so - as with an epub's table of contents
+//- the binder title is used, and "filename" numbers the chapters after the project instead. A
+//Reference document keeps its binder title either way: numbering a character sheet as a chapter
+//of the book would only hide what it is. The callback takes the project's title as metadata and,
+//third, the report of what the import left out.
+function importScrivenerFile(filepath, options, callback){
+  importScrivener(filepath, options, function(project){
+    var metadata = options.useMetadata === false ? null : project.metadata;
+    var chapters = project.chapters;
+
+    if(options.chapLabels == 'filename'){
+      var manuscript = chapters.filter(function(chapter){ return chapter.list !== 'reference'; });
+      var numbered = packageDeltas(manuscript.map(function(chapter){ return chapter.delta; }),
+        project.metadata.title || getFilenameFromFilepath(filepath), 'filename');
+      chapters = chapters.map(function(chapter){
+        var i = manuscript.indexOf(chapter);
+        return i === -1 ? chapter : Object.assign({}, chapter, { title: numbered[i].title });
+      });
+    }
+
+    callback(chapters.map(function(chapter){
+      return Object.assign({}, chapter, { title: chapter.title || generateChapTitleFromFirstLine(chapter.delta) });
+    }), metadata, project.report);
   });
 }
 
@@ -343,6 +385,7 @@ module.exports = {
   importFilesAsync,
   importHtml,
   importEpubFile,
+  importScrivenerFile,
   applyBookMetadata,
   importPlainText,
   importMDF,

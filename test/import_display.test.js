@@ -309,6 +309,41 @@ test('the EPUB boilerplate and metadata choices reach the controller', function(
   assert.strictEqual(capturedOptions.epubOptions.useMetadata, false);
 });
 
+//A .scriv project is a folder that the file dialog lists as one file, as the Mac's Finder does; the
+//binder inside it is accepted too.
+test('the Scrivener file type is offered, choosing a .scriv project or the scrivx binder in one', function(t){
+  var capturedOptions = captureSubmittedOptions(null, 'scrivSelect');
+
+  assert.strictEqual(capturedOptions.fileType.id, 'scrivSelect');
+  assert.deepStrictEqual(capturedOptions.fileType.packages, ['scriv']);
+  assert.deepStrictEqual(capturedOptions.fileType.extensions, ['scrivx']);
+});
+
+test('submitting with Scrivener selected builds scrivOptions, bringing Research in as Reference by default', function(t){
+  var capturedOptions = captureSubmittedOptions(null, 'scrivSelect');
+
+  assert.deepStrictEqual(capturedOptions.scrivOptions, {
+    includeReference: true,
+    titleHeadings: false,
+    useMetadata: true,
+    chapLabels: 'firstLine'
+  });
+});
+
+test('the Scrivener choices reach the controller, and only its own fieldset is enabled while it is selected', function(t){
+  var capturedOptions = captureSubmittedOptions(function(){
+    assert.strictEqual(document.getElementById('scriv-reference-check').closest('fieldset').disabled, false);
+    assert.strictEqual(document.getElementById('epub-strip-boilerplate-check').closest('fieldset').disabled, true);
+    document.getElementById('scriv-reference-check').checked = false;
+    document.getElementById('scriv-headings-check').checked = true;
+    document.getElementById('scriv-use-metadata-check').checked = false;
+  }, 'scrivSelect');
+
+  assert.strictEqual(capturedOptions.scrivOptions.includeReference, false);
+  assert.strictEqual(capturedOptions.scrivOptions.titleHeadings, true);
+  assert.strictEqual(capturedOptions.scrivOptions.useMetadata, false);
+});
+
 test('the chapter label choice is shared by every file type, EPUB included', function(t){
   var capturedOptions = captureSubmittedOptions(function(){
     document.getElementById('chapLabelFilename').checked = true;
@@ -342,6 +377,7 @@ test('a screenplay project leaves out the docx, HTML, EPUB and chapter label opt
   assert.strictEqual(document.getElementById('docx-split-chaps-check'), null);
   assert.strictEqual(document.getElementById('html-split-chaps-check'), null);
   assert.strictEqual(document.getElementById('epub-strip-boilerplate-check'), null);
+  assert.strictEqual(document.getElementById('scriv-reference-check'), null);
   assert.strictEqual(document.querySelector('input[name="chapLabelSelect"]'), null);
 });
 
@@ -364,7 +400,7 @@ test('a novel project\'s dialog offers the prose formats and none of the script 
   var showImportOptions = freshImportDisplay({ initiateImport: function(){} });
   showImportOptions({ docs: '/proj/docs' }, function(){}, function(){}, { type: 'novel' });
 
-  assert.deepStrictEqual(offeredTypeIds(), ['docxSelect', 'txtSelect', 'mdfcSelect', 'htmlSelect', 'epubSelect']);
+  assert.deepStrictEqual(offeredTypeIds(), ['docxSelect', 'txtSelect', 'mdfcSelect', 'htmlSelect', 'epubSelect', 'scrivSelect']);
   assert.strictEqual(document.getElementById('docxSelect').checked, true);
   assert.ok(document.querySelector('input[name="chapLabelSelect"]'));
 });
@@ -375,7 +411,7 @@ test('a dialog opened without a project leaves the script formats out too', func
   var showImportOptions = freshImportDisplay({ initiateImport: function(){} });
   showImportOptions({ docs: '/proj/docs' }, function(){}, function(){});
 
-  assert.deepStrictEqual(offeredTypeIds(), ['docxSelect', 'txtSelect', 'mdfcSelect', 'htmlSelect', 'epubSelect']);
+  assert.deepStrictEqual(offeredTypeIds(), ['docxSelect', 'txtSelect', 'mdfcSelect', 'htmlSelect', 'epubSelect', 'scrivSelect']);
 });
 
 //The submit path reads the chosen type back out of the filetypes array by the radio's index, so a
@@ -388,11 +424,11 @@ test('a novel project submits the file type its last radio names', function(t){
   });
   showImportOptions({ docs: '/proj/docs' }, function(){}, function(){}, { type: 'novel' });
 
-  checkAndFireChange(document.getElementById('epubSelect'));
+  checkAndFireChange(document.getElementById('scrivSelect'));
   document.querySelector('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
 
-  assert.strictEqual(capturedOptions.fileType.id, 'epubSelect');
-  assert.deepStrictEqual(capturedOptions.fileType.extensions, ['epub']);
+  assert.strictEqual(capturedOptions.fileType.id, 'scrivSelect');
+  assert.deepStrictEqual(capturedOptions.fileType.extensions, ['scrivx']);
 });
 
 test('submitting a screenplay project\'s dialog sends the Fountain type without touching the missing controls', function(t){

@@ -2477,13 +2477,20 @@ function installScript(chap){
 
 //`format` is 'fountain' for an imported screenplay (import.js's importScreenplay), which is what
 //has it saved as a .fountain file and shown in screenplay mode; absent for everything else.
-async function addImportedChapter(chapDelta, title, format){
+//`extras` is import.js's whole packaged chapter. Only a Scrivener import fills in the parts read
+//here: the synopsis as `summary`, the document notes as `notes` (a delta, saved beside the chapter
+//like any notes), and `list: 'reference'` for a document from outside the Manuscript.
+async function addImportedChapter(chapDelta, title, format, extras){
   var newChap = newChapter(project);
   newChap.hasUnsavedChanges = true;
   newChap.contents = chapDelta;
   newChap.title = title;
   if(format === 'fountain')
     newChap.format = 'fountain';
+  if(extras && extras.summary)
+    newChap.summary = extras.summary;
+  if(extras && extras.notes)
+    newChap.notes = extras.notes;
 
   //Same placement rule as addNewChapter(): joins Reference after the active document if that's
   //what's active, otherwise appends onto Chapters (which also covers a Trash item being active -
@@ -2498,8 +2505,13 @@ async function addImportedChapter(chapDelta, title, format){
   //script would have no row at all.
   var currentLoc = chapterList.activeLocator(project);
   var landed;
+  //A Scrivener project's Research comes in after its Manuscript, so by the time the first Reference
+  //document arrives the active document is the last imported chapter - appended rather than placed
+  //after it, the rest follow it in binder order by the rule below.
   if(project.isScreenplay() && format === 'fountain')
     landed = installScript(newChap);
+  else if(extras && extras.list === 'reference' && !(currentLoc && currentLoc.list == 'reference'))
+    landed = chapterList.append(project, 'reference', newChap);
   else if(currentLoc && currentLoc.list == 'reference')
     landed = chapterList.insertAt(project, 'reference', currentLoc.index + 1, newChap);
   else if(project.isScreenplay())
@@ -2550,7 +2562,7 @@ function showImportDialog(preset){
   //The finish callback carries the imported book's own title and author when the format had any -
   //only an epub does. applyBookMetadata (import.js) decides what to do with it.
   const { applyBookMetadata } = require('./components/controllers/import');
-  showImportOptions(sysDirectories, detached(addImportedChapter), detached(async function(bookMetadata){
+  showImportOptions(sysDirectories, detached(addImportedChapter), detached(async function(bookMetadata, importReports){
     applyBookMetadata(project, bookMetadata);
     //An imported script takes the place of a screenplay project's script (installScript), and
     //its title page comes with it: the project's title page, title and author become the
@@ -2564,6 +2576,8 @@ function showImportDialog(preset){
     await displayChapterByIndex(project.activeChapterIndex);
     if(project.chapters.length > 0)
       editorQuill.enable();
+    //Last, so it is what has focus: what the import left out, for a format that says.
+    require('./components/views/import-report_display')(importReports);
   }), project, preset);
 }
 

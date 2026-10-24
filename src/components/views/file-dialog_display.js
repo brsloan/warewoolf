@@ -230,13 +230,23 @@ async function populateFileList(directoryPath, listElement, currentDirDisplay, f
     //getFileList resolves undefined when the listing fails - a drive pulled out while it was showing.
     var files = (await getFileList(directoryPath)) || [];
 
+    //A filter's `packages` are folder extensions that are one document to the writer - a Scrivener
+    //project is a ".scriv" folder, and the Mac's Finder shows it as a single file you cannot open.
+    //So a matching folder is listed and opened as a file: Enter chooses it rather than going inside.
+    var packages = (filter && filter.packages) || [];
+    files = files.map(function(file){
+      if(file.isDirectory && packages.indexOf(getFileExtension(file.name).toLowerCase()) !== -1)
+        return { name: file.name, isDirectory: false, isPackage: true };
+      return file;
+    });
+
     files.sort(function(a,b){
         return b.isDirectory - a.isDirectory;
     });
 
     if(filter){
       files = files.filter(function(file, index, arr){
-        var match = file.isDirectory;
+        var match = file.isDirectory || !!file.isPackage;
         if(match == false){
           var fileExt = getFileExtension(file.name);
           var counter = 0;
@@ -282,7 +292,7 @@ function getFilterSelect(filters){
     for(var i=0;i<filters.length;i++){
       var filterOp = document.createElement('option');
       filterOp.value = i;
-      filterOp.innerText = filters[i].name + ' (*.' + filters[i].extensions.join(', *.') + ')';
+      filterOp.innerText = filters[i].name + ' (*.' + (filters[i].packages || []).concat(filters[i].extensions).join(', *.') + ')';
       filterSelect.appendChild(filterOp);
     }
   }

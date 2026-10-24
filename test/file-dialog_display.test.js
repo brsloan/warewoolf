@@ -188,6 +188,64 @@ test('open dialog: pressing Enter on a file entry calls back with its full path'
   assert.deepStrictEqual(callbackArgs[0], ['/proj/docs/notes.docx']);
 });
 
+//A Scrivener project is a ".scriv" folder that the Mac's Finder shows as one file.
+function scrivenerOptions(){
+  return baseOptions({ dialogType: 'open', filters: [{ name: 'Scrivener', extensions: ['scrivx'], packages: ['scriv'] }] });
+}
+
+test('open dialog: a folder named in the filter\'s packages is listed as a file, without the folder mark', async function(t){
+  var showFileDialog = freshFileDialogDisplay({
+    getFileList: async function(){
+      return [dirent('Drafts', true), dirent('My Novel.scriv', true), dirent('Old.SCRIV', true), dirent('notes.docx', false)];
+    }
+  });
+
+  await showFileDialog(scrivenerOptions(), function(){});
+
+  var listed = Array.from(document.querySelectorAll('.file-manager-list option')).map(function(o){
+    return [o.innerText, o.dataset.filetype || null];
+  });
+  assert.deepStrictEqual(listed, [
+    ['< Parent Directory', null],
+    ['> Drafts', 'dir'],
+    ['My Novel.scriv', 'file'],
+    ['Old.SCRIV', 'file']
+  ]);
+  assert.strictEqual(document.querySelectorAll('.popup-dialog select')[2].options[0].innerText, 'Scrivener (*.scriv, *.scrivx)');
+});
+
+test('open dialog: pressing Enter on a package chooses it rather than going inside', async function(t){
+  var getFileListCalls = [];
+  var showFileDialog = freshFileDialogDisplay({
+    getFileList: async function(dirPath){
+      getFileListCalls.push(dirPath);
+      return [dirent('My Novel.scriv', true)];
+    }
+  });
+  var callbackArgs = [];
+
+  await showFileDialog(scrivenerOptions(), function(result){ callbackArgs.push(result); });
+
+  var fileListSelect = document.querySelector('.file-manager-list');
+  selectOnly(fileListSelect, 'My Novel.scriv');
+  await keydownAndFlush(fileListSelect, 'Enter');
+
+  assert.deepStrictEqual(callbackArgs, [['/proj/docs/My Novel.scriv']]);
+  assert.deepStrictEqual(getFileListCalls, ['/proj/docs']);
+});
+
+test('open dialog: without packages in the filter, a .scriv folder is an ordinary folder', async function(t){
+  var showFileDialog = freshFileDialogDisplay({
+    getFileList: async function(){ return [dirent('My Novel.scriv', true)]; }
+  });
+
+  await showFileDialog(baseOptions({ dialogType: 'open' }), function(){});
+
+  var option = document.querySelector('.file-manager-list option[value="My Novel.scriv"]');
+  assert.strictEqual(option.dataset.filetype, 'dir');
+  assert.strictEqual(option.innerText, '> My Novel.scriv');
+});
+
 //---------------------------------------------------------------------------
 // directory shortcuts
 //---------------------------------------------------------------------------

@@ -46,6 +46,10 @@ function showImportOptions(sysDirectories, addImportedChapter, onFinish, project
     { name: 'MarkdownFic', id: 'mdfcSelect', extensions: ['mdfc', 'txt', "md"] },
     { name: 'HTML', id: 'htmlSelect', extensions: ['html', 'htm', 'xhtml'] },
     { name: 'EPUB', id: 'epubSelect', extensions: ['epub'] },
+    //A .scriv project is a folder, but the file dialog lists it as one file (`packages`), as the
+    //Mac's Finder does, and choosing it imports the project. The .scrivx binder inside it is still
+    //accepted, for a dialog that has somehow been taken inside one.
+    { name: 'Scrivener', id: 'scrivSelect', extensions: ['scrivx'], packages: ['scriv'] },
     //Screenplays (docs/screenplay-plan.md, Phase 7). Each comes in as a .fountain document, which
     //is what puts the editor in screenplay mode for it - so these are offered to a screenplay
     //project only. A novel has no place to put a script: it would arrive as a chapter the editor
@@ -309,6 +313,53 @@ function showImportOptions(sysDirectories, addImportedChapter, onFinish, project
   if(!screenplay)
     importForm.appendChild(epubOptionsSet);
 
+  //The Manuscript always comes in as the chapters, each with its synopsis as its summary - those
+  //are the point of importing a Scrivener project at all. What is left to ask is what to do with the
+  //rest of the binder, and whether the binder's titles belong in the text as well as the sidebar:
+  //Scrivener adds them at compile, so a writer's chapter text usually has none of its own.
+  var scrivOptionsSet = document.createElement('fieldset');
+
+  var scrivOptionsLabel = document.createElement('legend');
+  scrivOptionsLabel.innerText = 'Scrivener Options';
+  scrivOptionsSet.appendChild(scrivOptionsLabel);
+
+  var scrivOpsTable = document.createElement('table');
+
+  var scrivReferenceLabel = document.createElement("label");
+  scrivReferenceLabel.innerText = "Import Research And Other Documents As Reference: ";
+  scrivReferenceLabel.htmlFor = "scriv-reference-check";
+
+  var scrivReferenceCheck = document.createElement("input");
+  scrivReferenceCheck.type = "checkbox";
+  scrivReferenceCheck.id = "scriv-reference-check";
+  scrivReferenceCheck.checked = true;
+
+  scrivOpsTable.appendChild(generateRow(scrivReferenceLabel, scrivReferenceCheck));
+
+  var scrivHeadingsLabel = document.createElement("label");
+  scrivHeadingsLabel.innerText = "Add Binder Titles As Chapter Headings: ";
+  scrivHeadingsLabel.htmlFor = "scriv-headings-check";
+
+  var scrivHeadingsCheck = document.createElement("input");
+  scrivHeadingsCheck.type = "checkbox";
+  scrivHeadingsCheck.id = "scriv-headings-check";
+
+  scrivOpsTable.appendChild(generateRow(scrivHeadingsLabel, scrivHeadingsCheck));
+
+  var scrivUseMetadataLabel = document.createElement("label");
+  scrivUseMetadataLabel.innerText = "Use Project's Title And Author (if blank): ";
+  scrivUseMetadataLabel.htmlFor = "scriv-use-metadata-check";
+
+  var scrivUseMetadataCheck = document.createElement("input");
+  scrivUseMetadataCheck.type = "checkbox";
+  scrivUseMetadataCheck.id = "scriv-use-metadata-check";
+  scrivUseMetadataCheck.checked = true;
+
+  scrivOpsTable.appendChild(generateRow(scrivUseMetadataLabel, scrivUseMetadataCheck));
+  scrivOptionsSet.appendChild(scrivOpsTable);
+  if(!screenplay)
+    importForm.appendChild(scrivOptionsSet);
+
   importForm.appendChild(document.createElement('br'));
 
   var chapLabelSet = document.createElement('fieldset');
@@ -416,6 +467,13 @@ function showImportOptions(sysDirectories, addImportedChapter, onFinish, project
       chapLabels: selectedChapLabel
     };
 
+    importOptions.scrivOptions = {
+      includeReference: scrivReferenceCheck.checked,
+      titleHeadings: scrivHeadingsCheck.checked,
+      useMetadata: scrivUseMetadataCheck.checked,
+      chapLabels: selectedChapLabel
+    };
+
     importOptions.mdfcOptions = {
       chapLabels: selectedChapLabel
     };
@@ -433,6 +491,7 @@ function showImportOptions(sysDirectories, addImportedChapter, onFinish, project
   var textSelect = document.getElementById('txtSelect');
   var htmlSelect = document.getElementById('htmlSelect');
   var epubSelect = document.getElementById('epubSelect');
+  var scrivSelect = document.getElementById('scrivSelect');
   var defaultSelect = document.getElementById(screenplay ? 'fountainSelect' : 'docxSelect');
   if(preset != null){
     var extension = preset.filepaths[0].split('.').pop().toLowerCase();
@@ -454,6 +513,7 @@ function showImportOptions(sysDirectories, addImportedChapter, onFinish, project
     docxOptionsSet.disabled = !isChecked(docxSelect);
     htmlOptionsSet.disabled = !isChecked(htmlSelect);
     epubOptionsSet.disabled = !isChecked(epubSelect);
+    scrivOptionsSet.disabled = !isChecked(scrivSelect);
   };
   syncOptionSets();
   importForm.onchange = syncOptionSets;
