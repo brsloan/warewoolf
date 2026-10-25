@@ -10,13 +10,12 @@ async function getTotalWordCount(project){
   return total;
 }
 
+//Splits on any whitespace (tabs and non-breaking spaces included) plus em dashes and double
+//hyphens, then counts only the pieces holding a letter or digit, so a scene-break "#", a lone
+//"…" or a stray dash is not mistaken for a word.
 function countWords(s){
-  return s.replaceAll('\n', ' ')
-  .replaceAll('\r', ' ')
-  .replaceAll('—', ' ')
-  .replaceAll('--', ' ')
-  .split(' ')
-  .filter(function(n) { return n != '' }).length;
+  return s.split(/\s+|—|--/)
+  .filter(function(n) { return /[\p{L}\p{N}]/u.test(n) }).length;
 }
 
 function convertToPlainText(delt){

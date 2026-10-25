@@ -40,6 +40,28 @@ test('countWords treats a single hyphen as part of a word', function(){
   assert.strictEqual(countWords('well-known'), 1);
 });
 
+test('countWords treats tabs and non-breaking spaces as word separators', function(){
+  assert.strictEqual(countWords('one\ttwo'), 2);
+  assert.strictEqual(countWords('Mr. Smith'), 2);
+});
+
+test('countWords does not count pieces with no letter or digit', function(){
+  assert.strictEqual(countWords('#'), 0);
+  assert.strictEqual(countWords('…'), 0);
+  assert.strictEqual(countWords('\t'), 0);
+  assert.strictEqual(countWords('one - two'), 2);
+});
+
+test('countWords counts numbers and non-English words', function(){
+  assert.strictEqual(countWords('chapter 12'), 2);
+  assert.strictEqual(countWords('naïve café'), 2);
+});
+
+test('countWords counts a sample with a scene break the way a reader would', function(){
+  const sample = 'She waited.\n\t\n#\n\nThen Mr. Hale knocked … twice.';
+  assert.strictEqual(countWords(sample), 7);
+});
+
 //---------------------------------------------------------------------------
 // getTotalWordCount
 //---------------------------------------------------------------------------
