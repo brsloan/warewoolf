@@ -24,6 +24,7 @@ Releases before v0.9.0 were never tagged or published; the work from that period
 
 ### Fixed
 
+- **The Apple Silicon Mac app no longer says it is "damaged and can't be opened."** Packaging the app broke the signature Electron ships with and nothing signed it again, so macOS on an M1 or later refused the downloaded app outright, with nothing to approve in Privacy & Security. Every Mac build is now signed (ad hoc, not by a registered Apple developer) before it goes into the dmg. macOS still asks once before the first launch: open System Settings > Privacy & Security and choose Open Anyway (on macOS 14 and earlier, right-click the app and choose Open). To open an earlier release that shows the "damaged" message, run `xattr -cr /Applications/warewoolf.app` in Terminal after copying it to Applications.
 - **A missing `nmcli`, `systemctl` or `bluetoothctl` says "not installed" under WSL too.** When a command is not found and a folder on the PATH cannot be read, as WSL's Windows folders often cannot, Linux reports a permission error instead of "not found". The Wi-Fi Manager, Bluetooth Manager, Reboot and Shut Down showed and logged that as a failure instead of saying the tool was not installed.
 
 ## [3.1.1] - 2026-09-30

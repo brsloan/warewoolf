@@ -189,6 +189,27 @@ jobs:
             10.*) ;;
             *) echo "::error::Legacy build targets macOS $MIN, not 10.x - the Electron pin did not take"; exit 1 ;;
           esac
+      # The Electron that forge downloads is ad-hoc signed, but packaging renames the app and its
+      # helpers, merges in src/plist/Info.plist and adds the app's own files, all of which break that
+      # signature - and packager only re-signs when osxSign is set, which it is not here. On Apple
+      # Silicon a downloaded (quarantined) app whose signature is broken is refused outright as
+      # "damaged and can't be opened. You should move it to the Trash", with nothing to approve in
+      # Privacy & Security; every MacOS_AppleSilicon dmg shipped that way until this step
+      # (brsloan/warewoolf#13). Intel builds only showed "unidentified developer", but they are
+      # signed too so all three assets behave alike. An ad-hoc signature ("-") ties the app to no
+      # developer, so Gatekeeper still asks once - Privacy & Security > Open Anyway on macOS 15 and
+      # later, right-click > Open before that - but the app is no longer called damaged. Removing
+      # that prompt entirely needs a Developer ID certificate and notarization (osxSign/osxNotarize).
+      # --deep signs the helper apps and frameworks inside along with the bundle; the verify after it
+      # fails the job on a seal that is still broken, rather than shipping one.
+      - name: Ad-hoc sign the app
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP_PATH=$(find out -maxdepth 2 -name "*.app" -print -quit)
+          codesign --force --deep --sign - "$APP_PATH"
+          codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+          codesign --display --verbose=2 "$APP_PATH"
       - name: Build dmg with hdiutil
         shell: bash
         # @electron-forge/maker-dmg pulls in the unmaintained `appdmg` package
