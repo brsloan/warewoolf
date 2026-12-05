@@ -143,7 +143,7 @@ test('saveFile regression: a failed write restores the old file and does not rep
   chap.contents = textDelta('hello world');
   fs.writeFileSync(dir + 'old.txt', 'original contents', 'utf8');
 
-  t.mock.method(fs, 'writeFileSync', function(){
+  t.mock.method(fs, 'writeSync', function(){
     throw new Error('disk full');
   });
 
@@ -169,7 +169,7 @@ test('saveFile leaves the chapter with unsaved changes when the write fails', as
   chap.title = 'My Chapter';
   chap.contents = textDelta('hello world');
   chap.hasUnsavedChanges = true;
-  t.mock.method(fs, 'writeFileSync', function(){ throw new Error('disk full'); });
+  t.mock.method(fs, 'writeSync', function(){ throw new Error('disk full'); });
 
   await chap.saveFile();
 
@@ -194,11 +194,12 @@ test('saveFile keeps the chapter dirty and reports it when the notes fail but th
   chap.notes = textDelta('some notes');
   chap.hasUnsavedChanges = true;
 
-  const realWrite = fs.writeFileSync;
-  t.mock.method(fs, 'writeFileSync', function(target){
+  //openSync: chapter and notes text are written through writeFileAtomic's temp-file fd.
+  const realOpen = fs.openSync;
+  t.mock.method(fs, 'openSync', function(target){
     if(String(target).includes('-notes_'))
       throw new Error('notes disk full');
-    return realWrite.apply(fs, arguments);
+    return realOpen.apply(fs, arguments);
   });
 
   await chap.saveFile();
@@ -238,7 +239,7 @@ test('saveCopy regression: a failed write leaves chap.filename unchanged instead
   chap.filename = 'original.txt';
   chap.contents = textDelta('copied text');
 
-  t.mock.method(fs, 'writeFileSync', function(){
+  t.mock.method(fs, 'writeSync', function(){
     throw new Error('disk full');
   });
 

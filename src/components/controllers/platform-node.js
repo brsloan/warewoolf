@@ -542,6 +542,15 @@ function createNodeBacking(deps){
   //fsync before the rename is what makes the rename mean anything after a power cut: without it
   //the rename can reach the journal ahead of the data it points at, and the new name can come up
   //empty on the next boot - the same truncation this exists to prevent, one step later.
+  //
+  //fsync of the directory after the rename is what makes the rename itself durable by the time
+  //this returns. Without it the new name lives only in the page cache for a few seconds, and a
+  //caller that goes on to delete the previous version (saveChapterAtomic's stash) can have that
+  //delete reach the disk without the rename. Best-effort: Windows cannot open a directory for
+  //fsync and does not need it, so a failure here is ignored.
+  //
+  //Chapter and notes text go through here as well (issue #14): a plain writeFileSync left a
+  //chapter saved with Ctrl+S as a 0-byte file after a hard power-off a few seconds later.
   function writeFileAtomic(filePath, contents){
     var tempPath = filePath + '.tmp';
     var fd = fs.openSync(tempPath, 'w');
@@ -564,6 +573,21 @@ function createNodeBacking(deps){
     catch(renameErr){
       try{ fs.unlinkSync(tempPath); } catch(_){ }
       throw renameErr;
+    }
+
+    fsyncDirectory(path.dirname(filePath));
+  }
+
+  function fsyncDirectory(dirPath){
+    var dirFd;
+    try{
+      dirFd = fs.openSync(dirPath, 'r');
+      fs.fsyncSync(dirFd);
+    }
+    catch(_){ }
+    finally{
+      if(dirFd != null)
+        try{ fs.closeSync(dirFd); } catch(_){ }
     }
   }
 
@@ -648,11 +672,33 @@ function createNodeBacking(deps){
       if(name == null || missing.indexOf(name) > -1)
         return;
 
-      if(!fs.existsSync(chaptersDir + name))
+      if(!fs.existsSync(chaptersDir + name) && !recoverStashedChapter(chaptersDir, name))
         missing.push(name);
     });
 
     return missing;
+  }
+
+  //A save that renames a chapter stashes the previous file as old_v_temp<name> before writing the
+  //new one (see saveChapterAtomic). A crash or power cut inside that window leaves the project
+  //naming a file that is gone and the previous contents sitting under the stash name, which nothing
+  //else ever reads. Putting it back here means the reader gets the last saved version instead of
+  //the repair screen (issue #14). Logged, so the recovery is not invisible.
+  function recoverStashedChapter(chaptersDir, name){
+    var stashPath = chaptersDir + OLD_VERSION_FLAG + name;
+    if(!fs.existsSync(stashPath))
+      return false;
+
+    try{
+      fs.renameSync(stashPath, chaptersDir + name);
+    }
+    catch(renameErr){
+      log(renameErr);
+      return false;
+    }
+
+    log(new Error('Recovered chapter "' + name + '" from ' + OLD_VERSION_FLAG + ' after an interrupted save.'));
+    return true;
   }
 
   //The bundled Frankenstein example lives inside the installed app directory, which a normal user
@@ -727,7 +773,7 @@ function createNodeBacking(deps){
     requireText(args.filename, 'filename');
     requireText(args.mdfc, 'mdfc');
 
-    fs.writeFileSync(chaptersDir + NOTES_PREPEND + args.filename, args.mdfc, 'utf8');
+    writeFileAtomic(chaptersDir + NOTES_PREPEND + args.filename, args.mdfc);
   }
 
   //Filename allocation lives here, and only here. It is the reason saveChapterAtomic takes a title
@@ -736,7 +782,7 @@ function createNodeBacking(deps){
   //as the write closes it, and it is why the inventory's original signature - which passed
   //`newFilename` in, implying a separate findAvailableChapterFilename call - could not be right.
   function allocateChapterFilename(chaptersDir, title, extension){
-    var root = sanitizeFilename(title != null && title !== '' ? title : 'untitled');
+    var root = chapterFilenameRoot(title);
     var filename = root + extension;
     var copyNum = 1;
 
@@ -748,13 +794,17 @@ function createNodeBacking(deps){
     return filename;
   }
 
+  function chapterFilenameRoot(title){
+    return sanitizeFilename(title != null && title !== '' ? title : 'untitled');
+  }
+
   //Save Copy: no old file, so no transaction - just allocate and write.
   function saveChapter(args){
     var chaptersDir = chaptersDirOf(args);
     requireText(args.mdfc, 'mdfc');
 
     var filename = allocateChapterFilename(chaptersDir, args.title, chapterExtensionOf(args));
-    fs.writeFileSync(chaptersDir + filename, args.mdfc, 'utf8');
+    writeFileAtomic(chaptersDir + filename, args.mdfc);
 
     return { filename: filename };
   }
@@ -782,10 +832,29 @@ function createNodeBacking(deps){
   //window where they sit under the old name - but a notes failure never fails a chapter that was
   //written successfully. It comes back as `notesError` instead, so it is reported rather than
   //swallowed, which is what saveNotesFile does today (chapter.js:210-212).
+  //
+  //Most saves keep the filename they already have. Those skip the stash entirely: writeFileAtomic
+  //over the existing file already swaps old for new in one rename, and stashing first would only
+  //open a window in which the chapter has no file under its own name (issue #14). The stash is
+  //kept for a save that changes the filename, where it is what stops allocation from appending
+  //`_2` to the chapter's own name; verifyProjectFiles puts it back if a crash strands it.
   function saveChapterAtomic(args){
     var chaptersDir = chaptersDirOf(args);
     var oldFilename = args.oldFilename == null ? null : args.oldFilename;
     requireText(args.mdfc, 'mdfc');
+    var extension = chapterExtensionOf(args);
+
+    if(oldFilename != null && oldFilename === chapterFilenameRoot(args.title) + extension
+      && fs.existsSync(chaptersDir + oldFilename)){
+      try{
+        writeFileAtomic(chaptersDir + oldFilename, args.mdfc);
+      }
+      catch(writeErr){
+        throw fromNodeError(writeErr, { rolledBack: true });
+      }
+
+      return Object.assign({ filename: oldFilename }, saveNotesAfterChapter(chaptersDir, oldFilename, oldFilename, args));
+    }
 
     //1. Stash the old version under a flagged name.
     var stashedAs = null;
@@ -795,11 +864,11 @@ function createNodeBacking(deps){
     }
 
     //2. Allocate, now that the chapter's own file is out of the way.
-    var filename = allocateChapterFilename(chaptersDir, args.title, chapterExtensionOf(args));
+    var filename = allocateChapterFilename(chaptersDir, args.title, extension);
 
     //3. Write, and put the old version back if it fails.
     try{
-      fs.writeFileSync(chaptersDir + filename, args.mdfc, 'utf8');
+      writeFileAtomic(chaptersDir + filename, args.mdfc);
     }
     catch(writeErr){
       if(stashedAs == null)
@@ -820,20 +889,7 @@ function createNodeBacking(deps){
     }
 
     //4. Notes follow the chapter's filename, and are written if the caller supplied any.
-    var notesFilename = NOTES_PREPEND + filename;
-    var notesError = null;
-    try{
-      if(oldFilename != null && oldFilename !== filename
-        && fs.existsSync(chaptersDir + NOTES_PREPEND + oldFilename))
-        fs.renameSync(chaptersDir + NOTES_PREPEND + oldFilename, chaptersDir + notesFilename);
-
-      if(args.notesMdfc != null)
-        fs.writeFileSync(chaptersDir + notesFilename, args.notesMdfc, 'utf8');
-    }
-    catch(notesErr){
-      var wrapped = fromNodeError(notesErr, { command: 'saveChapterAtomic' });
-      notesError = { code: wrapped.code, message: wrapped.message };
-    }
+    var notes = saveNotesAfterChapter(chaptersDir, oldFilename, filename, args);
 
     //5. Drop the stash last. Failing here costs a stray file, not the save.
     if(stashedAs != null){
@@ -845,7 +901,26 @@ function createNodeBacking(deps){
       }
     }
 
-    return { filename: filename, notesFilename: notesFilename, notesError: notesError };
+    return { filename: filename, notesFilename: notes.notesFilename, notesError: notes.notesError };
+  }
+
+  function saveNotesAfterChapter(chaptersDir, oldFilename, filename, args){
+    var notesFilename = NOTES_PREPEND + filename;
+    var notesError = null;
+    try{
+      if(oldFilename != null && oldFilename !== filename
+        && fs.existsSync(chaptersDir + NOTES_PREPEND + oldFilename))
+        fs.renameSync(chaptersDir + NOTES_PREPEND + oldFilename, chaptersDir + notesFilename);
+
+      if(args.notesMdfc != null)
+        writeFileAtomic(chaptersDir + notesFilename, args.notesMdfc);
+    }
+    catch(notesErr){
+      var wrapped = fromNodeError(notesErr, { command: 'saveChapterAtomic' });
+      notesError = { code: wrapped.code, message: wrapped.message };
+    }
+
+    return { notesFilename: notesFilename, notesError: notesError };
   }
 
   function chaptersDirOf(args){

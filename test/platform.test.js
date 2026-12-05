@@ -670,7 +670,8 @@ test('a failed write is rolled back and the old contents survive', async functio
     projectDir: built.dir, chapsDir: '', oldFilename: null, title: 'Chapter One', mdfc: 'the good version'
   });
 
-  patch(t, fs, 'writeFileSync', function(){
+  //writeSync: chapter text goes through writeFileAtomic, which writes a temp file through an fd.
+  patch(t, fs, 'writeSync', function(){
     const err = new Error('EACCES: permission denied');
     err.code = 'EACCES';
     throw err;
@@ -697,7 +698,7 @@ test('a failed rollback is reported as a different outcome from a successful one
     projectDir: built.dir, chapsDir: '', oldFilename: null, title: 'Chapter One', mdfc: 'v1'
   });
 
-  patch(t, fs, 'writeFileSync', function(){
+  patch(t, fs, 'writeSync', function(){
     const err = new Error('EACCES: permission denied');
     err.code = 'EACCES';
     throw err;
@@ -709,8 +710,9 @@ test('a failed rollback is reported as a different outcome from a successful one
     return realRename(from, to);
   });
 
+  //A retitle: only a save that changes the filename goes through the stash at all.
   const err = await rejection(built.platform.saveChapterAtomic({
-    projectDir: built.dir, chapsDir: '', oldFilename: first.filename, title: 'Chapter One', mdfc: 'v2'
+    projectDir: built.dir, chapsDir: '', oldFilename: first.filename, title: 'Chapter Two', mdfc: 'v2'
   }));
 
   assert.strictEqual(err.rolledBack, false);
@@ -732,6 +734,67 @@ test('a chapter whose file is missing from disk still saves', async function(t){
   assert.strictEqual(fs.readFileSync(built.dir + saved.filename, 'utf8'), 'recovered');
 });
 
+//Issue #14: a plain writeFileSync left the chapter as a 0-byte file after a hard power-off a few
+//seconds after Ctrl+S. The text has to be on disk, not just in the page cache, before this returns.
+test('a chapter save flushes the text to disk before returning', async function(t){
+  const built = platformIn(t);
+  let fsyncs = 0;
+  const realFsync = patch(t, fs, 'fsyncSync', function(){
+    fsyncs++;
+    return realFsync.apply(fs, arguments);
+  });
+
+  await built.platform.saveChapterAtomic({
+    projectDir: built.dir, chapsDir: '', oldFilename: null, title: 'Chapter One', mdfc: 'body', notesMdfc: 'notes'
+  });
+
+  assert.ok(fsyncs >= 2, 'chapter and notes should each be fsynced, got ' + fsyncs);
+  assert.deepStrictEqual(fs.readdirSync(built.dir).sort(), ['-notes_Chapter One.txt', 'Chapter One.txt'].sort(),
+    'no temp file left behind');
+});
+
+//The ordinary save keeps its filename. Stashing first would open a window in which the chapter has
+//no file under its own name; writing over it atomically never does.
+test('a save that keeps its filename replaces the file without stashing it', async function(t){
+  const built = platformIn(t);
+  const first = await built.platform.saveChapterAtomic({
+    projectDir: built.dir, chapsDir: '', oldFilename: null, title: 'Chapter One', mdfc: 'v1', notesMdfc: 'n1'
+  });
+
+  const renames = [];
+  const realRename = patch(t, fs, 'renameSync', function(from, to){
+    renames.push(String(from));
+    return realRename(from, to);
+  });
+
+  const saved = await built.platform.saveChapterAtomic({
+    projectDir: built.dir, chapsDir: '', oldFilename: first.filename, title: 'Chapter One', mdfc: 'v2', notesMdfc: 'n2'
+  });
+
+  assert.strictEqual(saved.filename, 'Chapter One.txt');
+  assert.strictEqual(saved.notesFilename, '-notes_Chapter One.txt');
+  assert.strictEqual(saved.notesError, null);
+  assert.strictEqual(fs.readFileSync(built.dir + 'Chapter One.txt', 'utf8'), 'v2');
+  assert.strictEqual(fs.readFileSync(built.dir + '-notes_Chapter One.txt', 'utf8'), 'n2');
+  assert.ok(renames.every(function(from){ return from.indexOf(OLD_VERSION_FLAG) === -1 && from.endsWith('.tmp'); }),
+    'only temp-file renames, no stash: ' + JSON.stringify(renames));
+});
+
+test('a retitled save still moves the chapter and its notes to the new name', async function(t){
+  const built = platformIn(t);
+  const first = await built.platform.saveChapterAtomic({
+    projectDir: built.dir, chapsDir: '', oldFilename: null, title: 'Chapter One', mdfc: 'v1', notesMdfc: 'n1'
+  });
+
+  const saved = await built.platform.saveChapterAtomic({
+    projectDir: built.dir, chapsDir: '', oldFilename: first.filename, title: 'Chapter Two', mdfc: 'v2'
+  });
+
+  assert.strictEqual(saved.filename, 'Chapter Two.txt');
+  assert.deepStrictEqual(fs.readdirSync(built.dir).sort(), ['-notes_Chapter Two.txt', 'Chapter Two.txt'].sort());
+  assert.strictEqual(fs.readFileSync(built.dir + '-notes_Chapter Two.txt', 'utf8'), 'n1');
+});
+
 test('notes are written under the new name in the same call', async function(t){
   const built = platformIn(t);
 
@@ -749,13 +812,13 @@ test('notes are written under the new name in the same call', async function(t){
 //swallowed either.
 test('a notes failure is reported without failing the chapter save', async function(t){
   const built = platformIn(t);
-  const realWrite = patch(t, fs, 'writeFileSync', function(target, contents, encoding){
+  const realOpen = patch(t, fs, 'openSync', function(target, flags){
     if(String(target).indexOf(NOTES_PREPEND) > -1){
       const err = new Error('ENOSPC: no space left on device');
       err.code = 'ENOSPC';
       throw err;
     }
-    return realWrite(target, contents, encoding);
+    return realOpen.apply(fs, arguments);
   });
 
   const saved = await built.platform.saveChapterAtomic({
@@ -1098,6 +1161,30 @@ test('verifyProjectFiles names only the chapter files that are not on disk', asy
     directory: built.dir, chapsDirectory: '',
     chapterFilenames: ['here.txt', 'gone.txt', null]
   }), ['gone.txt']);
+});
+
+//Issue #14: a power cut between stashing the old file and writing the renamed one leaves the
+//project naming a file that is gone, with its last saved contents under the stash name.
+test('verifyProjectFiles puts a stranded old_v_temp stash back instead of reporting it missing', async function(t){
+  const built = platformIn(t);
+  fs.writeFileSync(built.dir + OLD_VERSION_FLAG + 'chap.txt', 'last saved version', 'utf8');
+
+  assert.deepStrictEqual(await built.platform.verifyProjectFiles({
+    directory: built.dir, chapsDirectory: '', chapterFilenames: ['chap.txt']
+  }), []);
+  assert.strictEqual(fs.readFileSync(built.dir + 'chap.txt', 'utf8'), 'last saved version');
+  assert.strictEqual(fs.existsSync(built.dir + OLD_VERSION_FLAG + 'chap.txt'), false);
+});
+
+test('verifyProjectFiles leaves a stash alone when the chapter file is there', async function(t){
+  const built = platformIn(t);
+  fs.writeFileSync(built.dir + 'chap.txt', 'current', 'utf8');
+  fs.writeFileSync(built.dir + OLD_VERSION_FLAG + 'chap.txt', 'older', 'utf8');
+
+  assert.deepStrictEqual(await built.platform.verifyProjectFiles({
+    directory: built.dir, chapsDirectory: '', chapterFilenames: ['chap.txt']
+  }), []);
+  assert.strictEqual(fs.readFileSync(built.dir + 'chap.txt', 'utf8'), 'current');
 });
 
 //The same file can legitimately be named by more than one list - a reference document pointing at
