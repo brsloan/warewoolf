@@ -8,6 +8,8 @@ Releases before v0.9.0 were never tagged or published; the work from that period
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-12-05
+
 ### Added
 
 - **Import a Scrivener project.** File > Import now offers Scrivener: choose the `.scriv` project. With Scrivener selected, the file dialog lists a `.scriv` project as one file, as the Mac's Finder does, so Enter imports it instead of opening it as a folder. Scrivener 3 projects, from Mac or Windows, are read, and so are Scrivener 2 (Mac) and Scrivener 1 (Windows) ones. Each document in the Manuscript becomes a chapter titled as in the binder. A chapter folder's scenes are joined into one chapter, a blank line apart, and a part folder's chapters stay chapters. Each chapter's synopsis becomes its summary in the Outliner and its document notes become its chapter notes. Inline annotations and comments are moved into the notes too, and footnotes stay footnotes. Research and the rest of the binder come in as Reference documents, unless you untick that option; the Trash is left out. Bold, italics, underline, strikethrough, alignment, lists and headings are kept. Images and PDFs, labels and keywords, snapshots, highlighting, superscript, link addresses, and fonts and spacing have nowhere to go. When the import finishes, a list says what was left out and what was changed, with counts, so nothing is lost without your knowing. An option adds each binder title to the top of its chapter, since Scrivener usually adds those only when it compiles. Nothing new was added to the app's dependencies.
@@ -32,7 +34,6 @@ Releases before v0.9.0 were never tagged or published; the work from that period
 - **Undo no longer moves deleted text into the next chapter.** A deletion still waiting to be undone came back as text at the foot of the chapter opened next, which was marked unsaved; chapter notes did the same, including across the `Ctrl+F3` notes swap.
 - **The corkboard no longer asks to save a board nobody edited.** Letting go of the keys that opened it, or of a `Ctrl+Arrow` between cards, marked it unsaved.
 - **Closing the corkboard puts the caret back where it was** instead of at the top of the chapter.
-
 - **The Apple Silicon Mac app no longer says it is "damaged and can't be opened."** Packaging the app broke the signature Electron ships with and nothing signed it again, so macOS on an M1 or later refused the downloaded app outright, with nothing to approve in Privacy & Security. Every Mac build is now signed (ad hoc, not by a registered Apple developer) before it goes into the dmg. macOS still asks once before the first launch: open System Settings > Privacy & Security and choose Open Anyway (on macOS 14 and earlier, right-click the app and choose Open). To open an earlier release that shows the "damaged" message, run `xattr -cr /Applications/warewoolf.app` in Terminal after copying it to Applications.
 - **A missing `nmcli`, `systemctl` or `bluetoothctl` says "not installed" under WSL too.** When a command is not found and a folder on the PATH cannot be read, as WSL's Windows folders often cannot, Linux reports a permission error instead of "not found". The Wi-Fi Manager, Bluetooth Manager, Reboot and Shut Down showed and logged that as a failure instead of saying the tool was not installed.
 
@@ -384,7 +385,8 @@ WareWoolf was developed in the open for two and a half years before the first ta
 - **2022-12** — Fixed data loss when changing a chapter title, the missing-pups alert not taking focus, and the spellcheck dictionary path. README screenshot added.
 - **2023-05** — The error log gained a viewer with send and clear, the Help doc was expanded, `Alt+H` was bound to Change All and `Ctrl+Shift+D` to delete a chapter, DevTools was turned off, and a welcome explanation was added to the head of the sample novel. Released as v0.9.0 beta.
 
-[Unreleased]: https://github.com/brsloan/warewoolf/compare/v3.1.1...HEAD
+[Unreleased]: https://github.com/brsloan/warewoolf/compare/v3.2.0...HEAD
+[3.2.0]: https://github.com/brsloan/warewoolf/compare/v3.1.1...v3.2.0
 [3.1.1]: https://github.com/brsloan/warewoolf/compare/v3.1.0...v3.1.1
 [3.1.0]: https://github.com/brsloan/warewoolf/compare/v3.0.0...v3.1.0
 [3.0.0]: https://github.com/brsloan/warewoolf/compare/v2.5.0...v3.0.0
