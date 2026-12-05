@@ -120,6 +120,13 @@ function attachDriveShortcuts(listElement, hooks){
     }
   });
 
+  //Double-click opens a drive the way Enter does, for mouse users (issue #11).
+  listElement.addEventListener('dblclick', async function(){
+    var option = listElement.selectedOptions[0];
+    if(isDriveOption(option))
+      await openDrive(option);
+  });
+
   listElement.addEventListener('change', function(){
     if(isDriveOption(listElement.selectedOptions[0]))
       status.innerText = HINT;

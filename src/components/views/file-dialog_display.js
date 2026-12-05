@@ -34,13 +34,21 @@ async function showFileDialog(options, callback){
     dirShortcutSelect.size = 20;
     selectFieldsContainer.appendChild(dirShortcutSelect);
     dirShortcutSelect.addEventListener('keydown', async function(e){
-        if(e.key === "Enter" && !isDriveOption(dirShortcutSelect.selectedOptions[0])){
-            await populateFileList(dirShortcutSelect.value, fileListSelect, currentDirDisplay, options.filters[filterSelect.value]);
+        if(e.key === "Enter"){
+            await openSelectedShortcut();
         }
         else if(e.key === "ArrowRight"){
             fileListSelect.focus();
         }
     });
+    //Double-click does what Enter does, for anyone navigating with a mouse (issue #11).
+    dirShortcutSelect.addEventListener('dblclick', openSelectedShortcut);
+
+    async function openSelectedShortcut(){
+        var selected = dirShortcutSelect.selectedOptions[0];
+        if(selected && !isDriveOption(selected))
+            await populateFileList(selected.value, fileListSelect, currentDirDisplay, options.filters[filterSelect.value]);
+    }
 
     var fileListSelect = document.createElement("select");
     fileListSelect.multiple = true;
@@ -129,26 +137,34 @@ async function showFileDialog(options, callback){
     fileListSelect.addEventListener('keydown', async function(e){
         if(e.key === "Enter"){
           e.preventDefault();
-            var selectedFiletype = fileListSelect.options[fileListSelect.selectedIndex].dataset.filetype;
-            if (selectedFiletype == "dir"){
-                await populateFileList(currentDirDisplay.innerText + "/" + fileListSelect.value, fileListSelect, currentDirDisplay, options.filters[filterSelect.value]);
-            }
-            else if(fileListSelect.value == "uplevel"){
-                await populateFileList(getParentDirectory(currentDirDisplay.innerText), fileListSelect, currentDirDisplay, options.filters[filterSelect.value]);
-            }
-            else if(selectedFiletype == 'file'){
-              if(options.dialogType == 'open')
-                openSelectedFile();
-              else if(options.dialogType == 'save')
-                saveSelectedFile();
-              else if(options.dialogType == 'chooseDirectory')
-                openSelectedDir();
-            }
+          await activateSelectedEntry();
         }
         else if(e.key === "ArrowLeft"){
             dirShortcutSelect.focus();
         }
     });
+    //Double-click does what Enter does - "< Parent Directory" was unreachable by mouse (issue #11).
+    fileListSelect.addEventListener('dblclick', activateSelectedEntry);
+
+    async function activateSelectedEntry(){
+        if(fileListSelect.selectedIndex === -1)
+          return;
+        var selectedFiletype = fileListSelect.options[fileListSelect.selectedIndex].dataset.filetype;
+        if (selectedFiletype == "dir"){
+            await populateFileList(currentDirDisplay.innerText + "/" + fileListSelect.value, fileListSelect, currentDirDisplay, options.filters[filterSelect.value]);
+        }
+        else if(fileListSelect.value == "uplevel"){
+            await populateFileList(getParentDirectory(currentDirDisplay.innerText), fileListSelect, currentDirDisplay, options.filters[filterSelect.value]);
+        }
+        else if(selectedFiletype == 'file'){
+          if(options.dialogType == 'open')
+            openSelectedFile();
+          else if(options.dialogType == 'save')
+            saveSelectedFile();
+          else if(options.dialogType == 'chooseDirectory')
+            openSelectedDir();
+        }
+    }
 
     populateShortcutsList(options.bookmarkedPaths, options.projectDirectory, dirShortcutSelect);
     await populateFileList(options.defaultPath, fileListSelect, currentDirDisplay, options.filters[filterSelect.value]);

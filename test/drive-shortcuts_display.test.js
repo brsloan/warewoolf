@@ -105,6 +105,23 @@ test('Enter on a mounted drive browses it, once', async function(){
   assert.strictEqual(dialog.currentDir.innerText, '/media/pi/STICK');
 });
 
+test('double-clicking a mounted drive browses it, once', async function(){
+  const listed = [];
+  const dialog = await openDialog({
+    listDrives: async function(){ return [STICK]; },
+    getFileList: async function(p){ listed.push(p); return []; }
+  });
+  listed.length = 0;
+
+  dialog.shortcuts.value = '/dev/sda1';
+  dialog.shortcuts.dispatchEvent(new window.MouseEvent('dblclick', { bubbles: true }));
+  await flush();
+  await flush();
+
+  assert.deepStrictEqual(listed, ['/media/pi/STICK']);
+  assert.strictEqual(dialog.currentDir.innerText, '/media/pi/STICK');
+});
+
 test('Enter on an unmounted drive mounts it and then browses where it landed', async function(){
   const mounted = [];
   const dialog = await openDialog({

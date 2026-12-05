@@ -28,13 +28,21 @@ async function showFileManager(sysDir, projDir){
     dirShortcutSelect.size = 20;
     selectFieldsContainer.appendChild(dirShortcutSelect);
     dirShortcutSelect.addEventListener('keydown', async function(e){
-        if(e.key === "Enter" && !isDriveOption(dirShortcutSelect.selectedOptions[0])){
-            await populateFMFileList(dirShortcutSelect.value, fileListSelect, currentDirDisplay);
+        if(e.key === "Enter"){
+            await openSelectedShortcut();
         }
         else if(e.key === "ArrowRight"){
             fileListSelect.focus();
         }
     });
+    //Double-click does what Enter does, for anyone navigating with a mouse (issue #11).
+    dirShortcutSelect.addEventListener('dblclick', openSelectedShortcut);
+
+    async function openSelectedShortcut(){
+        var selected = dirShortcutSelect.selectedOptions[0];
+        if(selected && !isDriveOption(selected))
+            await populateFMFileList(selected.value, fileListSelect, currentDirDisplay);
+    }
 
     var fileListSelect = document.createElement("select");
     fileListSelect.multiple = true;
@@ -219,15 +227,24 @@ async function showFileManager(sysDir, projDir){
     var filesToBeCut = [];
     var filesToBeCopied = [];
 
+    //Double-click does what Enter does - "< Parent Directory" was unreachable by mouse (issue #11).
+    fileListSelect.addEventListener('dblclick', openSelectedEntry);
+
+    async function openSelectedEntry(){
+        if(fileListSelect.selectedIndex === -1)
+            return;
+        var selectedFiletype = fileListSelect.options[fileListSelect.selectedIndex].dataset.filetype;
+        if (selectedFiletype == "dir"){
+            await populateFMFileList(currentDirDisplay.innerText + "/" + fileListSelect.value, fileListSelect, currentDirDisplay);
+        }
+        else if(fileListSelect.value == "uplevel"){
+            await populateFMFileList(getParentDirectory(currentDirDisplay.innerText), fileListSelect, currentDirDisplay);
+        }
+    }
+
     fileListSelect.addEventListener('keydown', async function(e){
         if(e.key === "Enter"){
-            var selectedFiletype = fileListSelect.options[fileListSelect.selectedIndex].dataset.filetype;
-            if (selectedFiletype == "dir"){
-                await populateFMFileList(currentDirDisplay.innerText + "/" + fileListSelect.value, fileListSelect, currentDirDisplay);
-            }
-            else if(fileListSelect.value == "uplevel"){
-                await populateFMFileList(getParentDirectory(currentDirDisplay.innerText), fileListSelect, currentDirDisplay);
-            }
+            await openSelectedEntry();
         }
         else if(e.key === "ArrowLeft"){
             dirShortcutSelect.focus();

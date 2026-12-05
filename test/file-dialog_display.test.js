@@ -188,6 +188,78 @@ test('open dialog: pressing Enter on a file entry calls back with its full path'
   assert.deepStrictEqual(callbackArgs[0], ['/proj/docs/notes.docx']);
 });
 
+//Issue #11: the dialog was keyboard-only, so a mouse user had no way to go up a level. Double-click
+//now does whatever Enter does on the entry it lands on.
+function dblclick(target){
+  target.dispatchEvent(new window.MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+}
+
+test('open dialog: double-clicking "< Parent Directory" goes up a level', async function(t){
+  var showFileDialog = freshFileDialogDisplay({
+    getFileList: async function(){ return []; },
+    getParentDirectory: function(){ return '/proj'; }
+  });
+
+  await showFileDialog(baseOptions({ dialogType: 'open' }), function(){});
+
+  var fileListSelect = document.querySelector('.file-manager-list');
+  selectOnly(fileListSelect, 'uplevel');
+  dblclick(fileListSelect);
+  await flushMicrotasks();
+
+  assert.strictEqual(document.querySelector('p').innerText, '/proj');
+});
+
+test('open dialog: double-clicking a folder goes into it and double-clicking a file opens it', async function(t){
+  var showFileDialog = freshFileDialogDisplay({
+    getFileList: async function(dirPath){
+      return dirPath === '/proj/docs' ? [dirent('sub', true)] : [dirent('notes.docx', false)];
+    }
+  });
+  var callbackArgs = [];
+
+  await showFileDialog(baseOptions({ dialogType: 'open' }), function(result){ callbackArgs.push(result); });
+
+  var fileListSelect = document.querySelector('.file-manager-list');
+  selectOnly(fileListSelect, 'sub');
+  dblclick(fileListSelect);
+  await flushMicrotasks();
+  assert.strictEqual(document.querySelector('p').innerText, '/proj/docs/sub');
+
+  selectOnly(fileListSelect, 'notes.docx');
+  dblclick(fileListSelect);
+  await flushMicrotasks();
+  assert.deepStrictEqual(callbackArgs, [['/proj/docs/sub/notes.docx']]);
+});
+
+test('open dialog: double-clicking a folder shortcut browses it', async function(t){
+  var showFileDialog = freshFileDialogDisplay({ getFileList: async function(){ return []; } });
+
+  await showFileDialog(baseOptions({ dialogType: 'open', bookmarkedPaths: ['/elsewhere'] }), function(){});
+
+  var dirShortcutSelect = document.querySelector('.file-dir-shortcuts');
+  dirShortcutSelect.value = '/elsewhere';
+  dblclick(dirShortcutSelect);
+  await flushMicrotasks();
+
+  assert.strictEqual(document.querySelector('p').innerText, '/elsewhere');
+});
+
+test('open dialog: a double-click with nothing selected does nothing', async function(t){
+  var showFileDialog = freshFileDialogDisplay({ getFileList: async function(){ return []; } });
+  var callbackArgs = [];
+
+  await showFileDialog(baseOptions({ dialogType: 'open' }), function(result){ callbackArgs.push(result); });
+
+  var fileListSelect = document.querySelector('.file-manager-list');
+  selectOnly(fileListSelect, null);
+  assert.doesNotThrow(function(){ dblclick(fileListSelect); });
+  await flushMicrotasks();
+
+  assert.strictEqual(document.querySelector('p').innerText, '/proj/docs');
+  assert.deepStrictEqual(callbackArgs, []);
+});
+
 //A Scrivener project is a ".scriv" folder that the Mac's Finder shows as one file.
 function scrivenerOptions(){
   return baseOptions({ dialogType: 'open', filters: [{ name: 'Scrivener', extensions: ['scrivx'], packages: ['scriv'] }] });

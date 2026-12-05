@@ -189,6 +189,26 @@ test('file list: Enter on "< Parent Directory" navigates up via getParentDirecto
   assert.strictEqual(document.activeElement, dirShortcutSelect);
 });
 
+//Issue #11: "< Parent Directory" was reachable only by Enter. Double-click does the same now.
+test('file list: double-clicking "< Parent Directory" goes up a level, and double-clicking a folder goes into it', async function(t){
+  var showFileManager = freshFileManagerDisplay({
+    getFileList: async function(p){ return p === '/proj' ? [{ name: 'docs', isDirectory: true }] : []; },
+    getParentDirectory: function(){ return '/proj'; }
+  });
+
+  await showFileManager({ docs: '/proj/docs', home: '/proj/docs' }, '/proj');
+  var fileListSelect = document.querySelector('.file-manager-list');
+
+  fileListSelect.dispatchEvent(new window.MouseEvent('dblclick', { bubbles: true }));
+  await flushMicrotasks();
+  assert.strictEqual(document.querySelector('p').innerText, '/proj');
+
+  selectOnly(fileListSelect, 'docs');
+  fileListSelect.dispatchEvent(new window.MouseEvent('dblclick', { bubbles: true }));
+  await flushMicrotasks();
+  assert.strictEqual(document.querySelector('p').innerText, '/proj/docs');
+});
+
 test('new folder: Enter creates the directory, refreshes the list, hides the panel and does not throw (regression: missing stopDefaultPropagation crashed this handler)', async function(t){
   var createNewDirectoryCalls = [];
   var getFileListCallCount = 0;
