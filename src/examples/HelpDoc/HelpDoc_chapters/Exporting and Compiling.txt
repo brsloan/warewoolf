@@ -9,7 +9,11 @@ There are several file formats currently supported for export: .docx, .txt, .mdf
 
 ## Compile Options
 In addition to filetype, you can choose whether to insert a string between each chapter (useful if you want to mark chapter breaks in plaintext file) and you can have WareWoolf insert your Chapter Titles as headings. (“Chapter Titles” here means the label you gave your chapters in the list on the left in WareWoolf, not any titles you may have written within each chapter itself. So if, like me, you are in the habit of writing “Chapter One” at the beginning of each chapter, there would be no need to use this function.)
-	If compiling to .docx, .html, or .epub, you can also automatically generate a title page with word count, etc. This will pull your address info, if any, from the “Settings” page.
+	If compiling to .docx, .html, .epub or .pdf, you can also automatically generate a title page with word count, etc. This will pull your address info, if any, from the “Settings” page.
+
+## Compiling to PDF
+Compile can also make a .pdf of the whole novel, ready to print or send, laid out the way a manuscript is expected to look: Letter-size pages with an inch of margin, a double-spaced serif face, and each chapter heading starting on a new page. Every page but the first carries a running header at the top right with your surname, the title and the page number (“Surname / Title / 12”). If you include a title page it gets a page of its own and is not counted, so page 1 is the first page of text.
+	The PDF is printed by WareWoolf itself, so there is nothing extra to install. “Justify left-aligned text” works for it just as it does for .html and .epub.
 
 ## Marking Scene Breaks
 Standard manuscript format marks the break between one scene and the next with a centered “#” on the blank line between them, so that a reader can tell a deliberate break from a page break that happened to fall in the same place. Ticking “Mark scene breaks with a centered #” writes that character into the compiled or exported document for you. Your own chapters are not touched — the mark is added to the copy on its way into the output file, so the blank lines in your manuscript stay blank lines.

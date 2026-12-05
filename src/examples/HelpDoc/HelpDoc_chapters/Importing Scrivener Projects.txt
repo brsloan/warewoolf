@@ -1,0 +1,22 @@
+[>c] # Importing Scrivener Projects
+
+If your book is already in Scrivener, you can bring the whole project across in one go. Open **File > Import**, choose **Scrivener** as the file type, and pick your .scriv project. A .scriv project is really a folder, but with Scrivener chosen the file dialog shows it as a single file, as the Mac’s Finder does, so pressing Enter on it imports it instead of opening the folder.
+	Projects from Scrivener 3 on Mac or Windows can be read, and so can older ones from Scrivener 2 (Mac) and Scrivener 1 (Windows).
+
+## What Comes Across
+* **The Manuscript becomes your chapters.** Each document in it becomes a chapter, named as it was in the binder. If a chapter folder holds several scene documents, the scenes are joined into one chapter with a blank line between them. A part folder’s chapters stay separate chapters.
+* **Synopses become chapter summaries**, which you can see and edit in the Outliner.
+* **Document notes become chapter notes.** Inline annotations and comments are moved into the chapter notes too, so nothing you wrote in the margins is lost. Footnotes stay footnotes.
+* **Formatting:** bold, italics, underline, strikethrough, alignment, lists and headings are all kept.
+* **Research and the rest of the binder** come in as Reference documents, which stay out of the compile and the word count. The Trash is left out.
+
+## What Is Left Out
+Some things in a Scrivener project have no place in WareWoolf: images and PDFs, labels and keywords, snapshots, highlighting, superscript, the addresses behind links (the linked text is kept), and fonts and line spacing. When the import finishes, WareWoolf lists what was left out and what was changed, with a count for each, so you know exactly what did not make the trip.
+
+## Scrivener Options
+* **Import Research And Other Documents As Reference** is on by default. Untick it to bring in only the Manuscript.
+* **Add Binder Titles As Chapter Headings** puts each binder title at the top of its chapter as a heading. Scrivener usually adds those titles only when it compiles, so your chapter text probably has none of its own. Leave it off if your chapters already begin with their titles.
+* **Use Project’s Title And Author (if blank)** fills in your project’s Title and Author from the Scrivener project, but only where you have left them blank. It never overwrites a title you have already set.
+
+## Chapter Titles
+The “Chapter Label Options” apply here as they do to the other formats, but the binder already names each document, so the binder title is used. If you choose “Filename”, your chapters are numbered after the project instead. A Reference document always keeps its binder title.
